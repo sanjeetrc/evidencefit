@@ -198,6 +198,9 @@ function normalizeProfile(x: Record<string, unknown>): Profile {
       .filter((r): r is GlossaryRule => isObj(r) && typeof r.from === 'string' && typeof r.to === 'string'),
     safetyChecks: normalizeSafetyChecks(x.safetyChecks),
     defaultLoadUnit: x.defaultLoadUnit === 'kg' ? 'kg' : 'lb',
+    ...(Array.isArray(x.deletedIds) && x.deletedIds.some((d) => typeof d === 'string')
+      ? { deletedIds: [...new Set(x.deletedIds.filter((d): d is string => typeof d === 'string' && d.length > 0 && d.length <= 200))].slice(-2000) }
+      : {}),
   };
 }
 

@@ -8,6 +8,7 @@ const CLIENT_ID: string = import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const MAX_BYTES = 10_000_000;
+const MAX_FILES = 20;
 
 interface TokenResponse { access_token?: string; error?: string; error_description?: string }
 interface OAuth2 {
@@ -48,26 +49,34 @@ function getToken(o: OAuth2): Promise<string> {
   });
 }
 
-export interface DriveBackup { raw: unknown; modifiedTime: string }
+export interface DriveBackup { raw: unknown; modifiedTime: string; id: string }
 
-/** Signs in (read-only), downloads the newest evidencefit-data.json, then revokes the access. */
-export async function fetchDriveBackup(fetchImpl: typeof fetch = fetch): Promise<DriveBackup> {
-  if (!isDriveRestoreConfigured()) throw new Error('Google Drive is not set up in this build.');
-  const o = await preloadDriveRestore();
-  const token = await getToken(o);
+/**
+ * Signs in (read-only), downloads EVERY evidencefit-data.json in Drive (newest first), then revokes the access.
+ * Each device or build that ever synced made its own copy, so the full history can be spread across several
+ * files; the caller merges them all. Unreadable files are skipped, not fatal.
+ */
+export async function fetchDriveBackups(fetchImpl: typeof fetch = fetch, token?: string): Promise<DriveBackup[]> {
+  if (!token && !isDriveRestoreConfigured()) throw new Error('Google Drive is not set up in this build.');
+  const o = token ? null : await preloadDriveRestore();
+  const t = token ?? await getToken(o as OAuth2);
   try {
-    const auth = { Authorization: `Bearer ${token}` };
+    const auth = { Authorization: `Bearer ${t}` };
     const q = encodeURIComponent(`name = '${DRIVE_JSON_NAME}' and trashed = false`);
-    const list = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=5&fields=files(id,modifiedTime,size)`, { headers: auth });
+    const list = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=${MAX_FILES}&fields=files(id,modifiedTime,size)`, { headers: auth });
     if (!list.ok) throw new Error(list.status === 403 ? 'Google Drive refused access. Allow "see your Google Drive files" when asked.' : `Google Drive error ${list.status}.`);
     const files = ((await list.json()) as { files?: { id: string; modifiedTime: string; size?: string }[] }).files ?? [];
     if (!files.length) throw new Error(`No file named ${DRIVE_JSON_NAME} was found in your Google Drive.`);
-    const f = files[0];
-    if (Number(f.size ?? 0) > MAX_BYTES) throw new Error('That Drive file is too large to be an EvidenceFit backup.');
-    const res = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`, { headers: auth });
-    if (!res.ok) throw new Error(`Could not download the file (error ${res.status}).`);
-    try { return { raw: JSON.parse(await res.text()), modifiedTime: f.modifiedTime }; } catch { throw new Error('The Drive file is not valid JSON.'); }
+    const out: DriveBackup[] = [];
+    for (const f of files) {
+      if (Number(f.size ?? 0) > MAX_BYTES) continue;
+      const res = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`, { headers: auth });
+      if (!res.ok) continue;
+      try { out.push({ raw: JSON.parse(await res.text()), modifiedTime: f.modifiedTime, id: f.id }); } catch { /* not JSON: skip */ }
+    }
+    if (!out.length) throw new Error('None of the Drive files could be read.');
+    return out;
   } finally {
-    try { o.revoke(token); } catch { /* best effort */ }
+    if (o) { try { o.revoke(t); } catch { /* best effort */ } }
   }
 }
