@@ -19,11 +19,29 @@ export async function requestPersistentStorage(): Promise<PersistStatus> {
   }
 }
 
-/** Register the offline shell (production builds only; dev and HMR stay untouched). */
+/**
+ * Register the offline shell (production builds only; dev and HMR stay untouched).
+ * A new deploy must reach the phone on the next open, not days later:
+ * - `updateViaCache: 'none'` makes the browser fetch sw.js itself, never from its HTTP cache;
+ * - the worker is re-checked whenever the app comes back to the foreground;
+ * - when a new worker takes over a page that an older one was serving, the page reloads once onto the new build.
+ */
 export function registerServiceWorker(): void {
   if (!import.meta.env?.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  const hadController = !!sw.controller;
+  let reloaded = false;
+  sw.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return; // first install: nothing old to replace
+    reloaded = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => { /* offline shell is optional */ });
+    sw.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void reg.update().catch(() => { /* offline */ });
+      });
+    }).catch(() => { /* offline shell is optional */ });
   });
 }
 

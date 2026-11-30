@@ -108,3 +108,23 @@ export const addsAnything = (before: AppState, after: AppState) => {
 /** Record that a session or protein item was deleted on purpose, so merges never bring it back. */
 export const withDeleted = (p: Profile, id: string): Pick<Profile, 'deletedIds'> =>
   ({ deletedIds: [...new Set([...(p.deletedIds ?? []), id])].slice(-2000) });
+
+/** True when no profile has a single session or protein item (a new browser, or one whose data was cleared). */
+export const logIsEmpty = (s: AppState) =>
+  s.profiles.every((p) => p.circuitLogs.length === 0 && Object.values(p.proteinLogs).every((d) => d.length === 0));
+
+/** "7 sessions, 19 protein entries" (empty string when nothing is added). */
+export function describeAdded(add: MergeCounts): string {
+  return [
+    add.sessions > 0 ? `${add.sessions} session${add.sessions === 1 ? '' : 's'}` : '',
+    add.proteinItems > 0 ? `${add.proteinItems} protein entr${add.proteinItems === 1 ? 'y' : 'ies'}` : '',
+    add.profiles > 0 ? `${add.profiles} profile${add.profiles === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(', ');
+}
+
+/** Merge every readable copy (raw JSON from Drive) into `state`. */
+export function mergeRawCopies(state: AppState, raws: unknown[], normalize: (raw: unknown) => AppState | null) {
+  const copies = raws.map(normalize).filter((x): x is AppState => x !== null);
+  const merged = copies.reduce((acc, c) => mergeStates(acc, c), state);
+  return { copies, merged, add: countAdded(state, merged) };
+}
