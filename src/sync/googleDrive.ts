@@ -232,6 +232,55 @@ export async function syncToDrive(ids: DriveIds, content: DriveContent): Promise
   return { folderId, docId, jsonId };
 }
 
+/** Download a file's text, or null if it no longer exists. */
+async function downloadText(id: string): Promise<string | null> {
+  try {
+    const res = await driveFetch(`${DRIVE_API}/${encodeURIComponent(id)}?alt=media`, { method: 'GET' });
+    return await res.text();
+  } catch (e) {
+    if (e instanceof DriveError && e.code === 'not-found') return null;
+    throw e;
+  }
+}
+
+const q = (s: string) => encodeURIComponent(s);
+async function listFiles(query: string): Promise<{ id: string; parents?: string[]; modifiedTime?: string }[]> {
+  const res = await driveFetch(`${DRIVE_API}?q=${q(query)}&orderBy=modifiedTime%20desc&pageSize=20&fields=files(id,parents,modifiedTime)`, { method: 'GET' });
+  return ((await res.json()) as { files?: { id: string; parents?: string[]; modifiedTime?: string }[] }).files ?? [];
+}
+
+export interface RemoteCopies { ids: DriveIds; raws: unknown[] }
+
+/**
+ * Read what is already in Drive BEFORE writing, so a device with less data never overwrites more.
+ * - Known JSON file → download it.
+ * - No known file (a new phone or browser) → find every evidencefit-data.json this app can see, download
+ *   them all, and adopt the newest one's folder and files instead of creating yet another folder.
+ * Unparseable content is skipped.
+ */
+export async function pullFromDrive(ids: DriveIds): Promise<RemoteCopies> {
+  const parse = (t: string | null) => { if (t == null) return undefined; try { return JSON.parse(t) as unknown; } catch { return undefined; } };
+  if (ids.jsonId) {
+    const raw = parse(await downloadText(ids.jsonId));
+    if (raw !== undefined) return { ids, raws: [raw] };
+  }
+  const files = await listFiles(`name = '${DRIVE_JSON_NAME}' and trashed = false`);
+  const raws: unknown[] = [];
+  for (const f of files) {
+    const raw = parse(await downloadText(f.id));
+    if (raw !== undefined) raws.push(raw);
+  }
+  const newest = files[0];
+  if (!newest) return { ids: ids.jsonId ? { ...ids, jsonId: undefined } : ids, raws };
+  const folderId = newest.parents?.[0] ?? ids.folderId;
+  let docId = ids.docId;
+  if (folderId) {
+    const docs = await listFiles(`name = '${DRIVE_DOC_NAME}' and '${folderId}' in parents and trashed = false`);
+    if (docs[0]) docId = docs[0].id;
+  }
+  return { ids: { folderId, docId, jsonId: newest.id }, raws };
+}
+
 /** Test hook: set a token without GIS (used by throwaway scripts only). */
 export function __setTokenForTests(t: string | null, expiresInSec = 3600) {
   token = t;

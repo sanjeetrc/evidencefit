@@ -5,6 +5,7 @@ import { groupProteinByMeal, PROTEIN_FOODS, proteinGapText } from '../../domain/
 import { formatDateISO, shortDateLabel } from '../../lib/dates';
 import { uid } from '../../lib/ids';
 import type { Profile, ProteinItem, ShowToast, UpdateProfile } from '../../types';
+import { withDeleted } from '../../lib/merge';
 
 interface Props {
   profile: Profile;
@@ -45,7 +46,7 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
   const removeProtein = (id: string) => {
     const idx = proteinItems.findIndex((x) => x.id === id);
     if (idx >= 0) setLastRemoved({ item: proteinItems[idx], index: idx, date: day });
-    updateProfile((p) => ({ proteinLogs: { ...p.proteinLogs, [day]: (p.proteinLogs[day] ?? []).filter((x) => x.id !== id) } }));
+    updateProfile((p) => ({ proteinLogs: { ...p.proteinLogs, [day]: (p.proteinLogs[day] ?? []).filter((x) => x.id !== id) }, ...withDeleted(p, id) }));
   };
 
   const undoProtein = () => {
@@ -54,7 +55,7 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
     updateProfile((p) => {
       const list = [...(p.proteinLogs[date] ?? [])];
       list.splice(Math.min(index, list.length), 0, item);
-      return { proteinLogs: { ...p.proteinLogs, [date]: list } };
+      return { proteinLogs: { ...p.proteinLogs, [date]: list }, deletedIds: (p.deletedIds ?? []).filter((d) => d !== item.id) };
     });
     setLastRemoved(null);
   };

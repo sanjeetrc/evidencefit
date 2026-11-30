@@ -4,6 +4,7 @@ import { Card, CardHeader } from '../../components/ui';
 import { buildWalkWorkout, isWalkCardSession, timeOfDayNow, TIMES_OF_DAY, TREADMILL_PLACES, WALK_ACTIVITIES, WALK_PLACES, type TimeOfDay, type WalkActivity } from '../../domain/walk';
 import { dayLabel, formatDateISO } from '../../lib/dates';
 import type { Profile, ShowToast, UpdateProfile } from '../../types';
+import { withDeleted } from '../../lib/merge';
 
 interface Props { profile: Profile; date: string; updateProfile: UpdateProfile; showToast: ShowToast }
 
@@ -97,7 +98,7 @@ export default function WalkCard({ profile, date, updateProfile, showToast }: Pr
                   {w.entries[0].inclinePct != null ? `, ${w.entries[0].inclinePct}% incline` : ''}
                   {w.notes ? ` · ${w.notes}` : ''}</span>
                 <button type="button" aria-label={`Delete ${w.entries[0].name}`} className="p-2 text-slate-600"
-                  onClick={() => { if (window.confirm('Delete this walk?')) updateProfile((p) => ({ circuitLogs: p.circuitLogs.filter((x) => x.id !== w.id) })); }}>
+                  onClick={() => { if (window.confirm('Delete this walk?')) updateProfile((p) => ({ circuitLogs: p.circuitLogs.filter((x) => x.id !== w.id), ...withDeleted(p, w.id) })); }}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               </li>

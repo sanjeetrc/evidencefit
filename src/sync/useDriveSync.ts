@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppState, DriveSyncSettings } from '../types';
 import { buildDriveDocText, buildDriveJson } from './driveContent';
 import {
-  DriveError, hasValidToken, isDriveConfigured, preloadGoogle, requestTokenFromGesture, revokeToken, syncToDrive,
+  DriveError, hasValidToken, isDriveConfigured, preloadGoogle, pullFromDrive, requestTokenFromGesture, revokeToken, syncToDrive,
 } from './googleDrive';
+import { addsAnything, mergeStates } from '../lib/merge';
+import { normalizeState } from '../lib/storage';
 
 // ===== Drive sync state machine (React side) =====
 // Saving never waits for Drive: saves bump a counter, and an effect syncs the committed state afterwards.
@@ -76,9 +78,16 @@ export function useDriveSync(state: AppState | null, setState: Dispatch<SetState
         }
         setStatus('syncing');
         try {
-          const ids = await syncToDrive(s.driveSync ?? {}, {
-            docText: buildDriveDocText(activeProfile(s)),
-            json: buildDriveJson(s),
+          // Pull first and merge, so the Drive copy only ever grows (never replaced by a smaller local copy).
+          const remote = await pullFromDrive(s.driveSync ?? {});
+          const copies = remote.raws.map(normalizeState).filter((c): c is AppState => c !== null);
+          const merged = copies.reduce((acc, c) => mergeStates(acc, c), s);
+          if (addsAnything(s, merged)) {
+            setState((prev) => (prev ? copies.reduce((acc, c) => mergeStates(acc, c), prev) : prev));
+          }
+          const ids = await syncToDrive(remote.ids, {
+            docText: buildDriveDocText(activeProfile(merged)),
+            json: buildDriveJson(merged),
           });
           const lastSyncAt = new Date().toISOString();
           // Only record the result if sync is still on (the user may have tapped Disconnect meanwhile).

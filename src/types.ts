@@ -88,6 +88,8 @@ export interface Profile {
   safetyChecks?: Record<string, SafetyCheck>;
   /** Unit for new entries when none is said. Optional: absent in older data → 'lb'. */
   defaultLoadUnit?: LoadUnit;
+  /** Ids of sessions and protein items deleted on purpose, so a Drive merge never brings them back. Optional. */
+  deletedIds?: string[];
 }
 
 export interface SafetyCheck {

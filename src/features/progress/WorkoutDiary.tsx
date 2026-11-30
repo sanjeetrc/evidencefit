@@ -5,6 +5,7 @@ import { describeEntry } from '../../domain/coachBrief';
 import { safetyFlagLabels } from '../../domain/safety';
 import { dayLabel, daysBetween, formatDateISO } from '../../lib/dates';
 import type { LoggedWorkout, Profile, UpdateProfile } from '../../types';
+import { withDeleted } from '../../lib/merge';
 
 interface Props {
   profile: Profile;
@@ -40,7 +41,7 @@ export default function WorkoutDiary({ profile, updateProfile }: Props) {
 
   const deleteCircuit = (w: LoggedWorkout) => {
     if (!window.confirm(`Delete the ${w.location.toLowerCase()} circuit from ${dayLabel(w.date)}?`)) return;
-    updateProfile((p) => ({ circuitLogs: p.circuitLogs.filter((x) => x.id !== w.id) }));
+    updateProfile((p) => ({ circuitLogs: p.circuitLogs.filter((x) => x.id !== w.id), ...withDeleted(p, w.id) }));
   };
 
   return (
