@@ -9,6 +9,7 @@ import { Activity, BarChart3, Bot, Dumbbell, Settings, User } from 'lucide-react
 import ErrorBoundary from './components/ErrorBoundary';
 import Welcome from './components/Welcome';
 import BackupReminder from './features/today/BackupReminder';
+import DriveRestoreCard from './features/today/DriveRestoreCard';
 import TodayTab from './features/today/TodayTab';
 import { useToast } from './hooks/useToast';
 import { DriveSyncContext, useDriveSync } from './sync/useDriveSync';
@@ -87,7 +88,7 @@ function EvidenceFitApp() {
   const profile = state ? state.profiles.find((p) => p.id === state.activeProfileId) ?? state.profiles[0] : null;
 
   if (!state || !profile) {
-    return <Welcome onStart={(name, age, kg) => setState(createFreshState(name, age, kg))} />;
+    return <Welcome onStart={(name, age, kg) => setState(createFreshState(name, age, kg))} onRestored={setState} />;
   }
 
   return (
@@ -115,6 +116,7 @@ function EvidenceFitApp() {
         <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5">
           {/* Today stays mounted so typed text, an active mic and session details survive tab switches. */}
           <div hidden={tab !== 'today'} className="space-y-5">
+            <DriveRestoreCard state={state} setState={setState} showToast={showToast} />
             <BackupReminder state={state} setState={setState} showToast={showToast} />
             <TodayTab profile={profile} aiCoach={state.aiCoach} updateProfile={updateProfile} showToast={showToast} />
           </div>

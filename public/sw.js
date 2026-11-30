@@ -34,7 +34,8 @@ async function trimAssets(cache) {
 async function networkFirst(request, cacheKey) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(request);
+    // 'no-store' skips the browser's HTTP cache (GitHub Pages sends max-age=600), so a new deploy shows at once.
+    const res = await fetch(request, { cache: 'no-store' });
     if (res.ok) await cache.put(cacheKey ?? request, res.clone());
     return res;
   } catch (err) {

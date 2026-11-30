@@ -1,7 +1,38 @@
-import { useState } from 'react';
-import { Activity } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, CloudDownload } from 'lucide-react';
+import type { AppState } from '../types';
+import { mergeStates } from '../lib/merge';
+import { normalizeState } from '../lib/storage';
+import { fetchDriveBackups, isDriveRestoreConfigured, preloadDriveRestore } from '../sync/driveRestore';
 
-export default function Welcome({ onStart }: { onStart: (n: string, a: number, kg: number) => void }) {
+interface Props {
+  onStart: (n: string, a: number, kg: number) => void;
+  /** A returning user on a new phone or browser: their whole log, merged from every Google Drive copy. */
+  onRestored: (s: AppState) => void;
+}
+
+export default function Welcome({ onStart, onRestored }: Props) {
+  const driveOn = isDriveRestoreConfigured();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (driveOn) void preloadDriveRestore().catch(() => { /* retried on tap */ }); }, [driveOn]);
+  const bringBack = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const copies = (await fetchDriveBackups()).map((b) => normalizeState(b.raw)).filter((x): x is AppState => x !== null);
+      if (!copies.length) { setError('No EvidenceFit data was found in your Google Drive.'); return; }
+      // Newest copy first, then every older one merged in: nothing from any copy is dropped.
+      const [first, ...rest] = copies;
+      const merged = rest.reduce((acc, c) => mergeStates(acc, c), first);
+      onRestored({ ...merged, driveSync: undefined });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read Google Drive.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [kg, setKg] = useState('');
@@ -19,6 +50,16 @@ export default function Welcome({ onStart }: { onStart: (n: string, a: number, k
           </div>
           <button type="submit" disabled={!valid} className="w-full min-h-[48px] rounded-xl bg-emerald-700 text-white font-bold disabled:opacity-40">Start</button>
         </form>
+        {driveOn && (
+          <div className="mt-6 pt-5 border-t border-slate-200 space-y-2">
+            <p className="text-base font-semibold text-slate-900">Used EvidenceFit before?</p>
+            <button type="button" onClick={() => void bringBack()} disabled={busy}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-xl border-2 border-emerald-700 text-emerald-800 text-base font-bold disabled:opacity-60">
+              <CloudDownload className="w-5 h-5" aria-hidden /> {busy ? 'Reading Google Drive…' : 'Bring back my log from Google Drive'}
+            </button>
+            {error && <p role="alert" className="text-base text-red-700">{error}</p>}
+          </div>
+        )}
       </div>
     </main>
   );

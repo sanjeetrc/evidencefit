@@ -8,7 +8,7 @@ import { requestPersistentStorage, type PersistStatus } from '../../lib/persist'
 import { hasPreRestoreSnapshot, normalizeState, PRE_RESTORE_KEY } from '../../lib/storage';
 import type { AppState, Profile, ShowToast } from '../../types';
 import { fetchDriveBackups, isDriveRestoreConfigured, preloadDriveRestore } from '../../sync/driveRestore';
-import { countAdded, mergeStates } from '../../lib/merge';
+import { describeAdded, mergeRawCopies, mergeStates } from '../../lib/merge';
 
 const MAX_BACKUP_BYTES = 10_000_000;
 
@@ -66,20 +66,14 @@ export default function BackupCard({ state, setState, profile, showToast }: Prop
     setDriveBusy(true);
     try {
       const backups = await fetchDriveBackups();
-      const copies = backups.map((b) => normalizeState(b.raw)).filter((x): x is AppState => x !== null);
+      const { copies, merged, add } = mergeRawCopies(state, backups.map((b) => b.raw), normalizeState);
       if (!copies.length) { showToast('No EvidenceFit backup was found in Google Drive.'); return; }
       // Merge every copy into what is on this device: nothing here or in Drive is dropped.
-      const merged = copies.reduce((acc, c) => mergeStates(acc, c), state);
-      const add = countAdded(state, merged);
-      if (add.sessions <= 0 && add.proteinItems <= 0 && add.profiles <= 0) {
+      const parts = describeAdded(add);
+      if (!parts) {
         showToast(`Already up to date: this device has everything in the ${copies.length} Google Drive cop${copies.length === 1 ? 'y' : 'ies'}.`);
         return;
       }
-      const parts = [
-        add.sessions > 0 ? `${add.sessions} session${add.sessions === 1 ? '' : 's'}` : '',
-        add.proteinItems > 0 ? `${add.proteinItems} protein entr${add.proteinItems === 1 ? 'y' : 'ies'}` : '',
-        add.profiles > 0 ? `${add.profiles} profile${add.profiles === 1 ? '' : 's'}` : '',
-      ].filter(Boolean).join(', ');
       if (!window.confirm(`Add ${parts} from ${copies.length} Google Drive cop${copies.length === 1 ? 'y' : 'ies'}?\n\nNothing on this device is removed. Current: ${summarize(state)}\nAfter: ${summarize(merged)}`)) return;
       try { localStorage.setItem(PRE_RESTORE_KEY, JSON.stringify(state)); setCanUndoRestore(true); } catch { /* storage full */ }
       setState((prev) => (prev ? copies.reduce((acc, c) => mergeStates(acc, c), prev) : merged));
