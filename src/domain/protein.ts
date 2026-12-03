@@ -62,6 +62,13 @@ export const PROTEIN_FOODS: ProteinFood[] = [
     { size: 'Medium', amount: 'about 15 g', grams: 3 },
     { size: 'Large', amount: 'about 25 g', grams: 5 },
   ] },
+  // Firm tofu: Indian packs (firm / Japanese-style) label about 12–15 g protein per 100 g; soft/silken is ~8 g.
+  // Estimated at 12 g per 100 g so totals are not overstated.
+  { food: 'Tofu', hint: 'Firm tofu cubes or slice (soy paneer)', noun: 'piece', nounPlural: 'pieces', portions: [
+    { size: 'Small', amount: 'about 15 g', grams: 2 },
+    { size: 'Medium', amount: 'about 25 g', grams: 3 },
+    { size: 'Large', amount: 'about 50 g', grams: 6 },
+  ] },
   { food: 'Dal', hint: 'Cooked dal, medium thickness', noun: 'katori', nounPlural: 'katori', portions: [
     { size: 'Small', amount: '100 ml', grams: 5 },
     { size: 'Regular', amount: '150 ml', grams: 8 },
