@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { CloudDownload } from 'lucide-react';
-import { describeAdded, logIsEmpty, mergeRawCopies, mergeStates } from '../../lib/merge';
+import { describeAdded, driveSyncAfterRestore, logIsEmpty, mergeRawCopies, mergeStates } from '../../lib/merge';
+import { isDriveConfigured } from '../../sync/googleDrive';
 import { normalizeState, PRE_RESTORE_KEY } from '../../lib/storage';
 import { fetchDriveBackups, isDriveRestoreConfigured, preloadDriveRestore } from '../../sync/driveRestore';
 import type { AppState, ShowToast } from '../../types';
@@ -33,7 +34,11 @@ export default function DriveRestoreCard({ state, setState, showToast }: Props) 
       const parts = describeAdded(add);
       if (!parts) { showToast('Google Drive has no saved sessions or protein yet.'); setHidden(true); return; }
       try { localStorage.setItem(PRE_RESTORE_KEY, JSON.stringify(state)); } catch { /* storage full */ }
-      setState((prev) => (prev ? copies.reduce((acc, c) => mergeStates(acc, c), prev) : prev));
+      setState((prev) => {
+        if (!prev) return prev;
+        const merged = copies.reduce((acc, c) => mergeStates(acc, c), prev);
+        return { ...merged, driveSync: driveSyncAfterRestore(prev.driveSync, isDriveConfigured()) };
+      });
       showToast(`Your log is back: added ${parts} from Google Drive.`);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not read Google Drive.');
