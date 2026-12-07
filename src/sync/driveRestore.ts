@@ -2,7 +2,7 @@ import { DRIVE_JSON_NAME } from './driveContent';
 
 // ===== One-click restore from Google Drive =====
 // Read-only scope, so it also finds evidencefit-data.json files that an earlier build (another
-// client or upload) created. The token is used for one download and revoked straight away.
+// client or upload) created. The token is used for one download and then dropped (not revoked, see below).
 
 const CLIENT_ID: string = import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
@@ -52,31 +52,28 @@ function getToken(o: OAuth2): Promise<string> {
 export interface DriveBackup { raw: unknown; modifiedTime: string; id: string }
 
 /**
- * Signs in (read-only), downloads EVERY evidencefit-data.json in Drive (newest first), then revokes the access.
+ * Signs in (read-only) and downloads EVERY evidencefit-data.json in Drive (newest first).
  * Each device or build that ever synced made its own copy, so the full history can be spread across several
  * files; the caller merges them all. Unreadable files are skipped, not fatal.
  */
 export async function fetchDriveBackups(fetchImpl: typeof fetch = fetch, token?: string): Promise<DriveBackup[]> {
   if (!token && !isDriveRestoreConfigured()) throw new Error('Google Drive is not set up in this build.');
-  const o = token ? null : await preloadDriveRestore();
-  const t = token ?? await getToken(o as OAuth2);
-  try {
-    const auth = { Authorization: `Bearer ${t}` };
-    const q = encodeURIComponent(`name = '${DRIVE_JSON_NAME}' and trashed = false`);
-    const list = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=${MAX_FILES}&fields=files(id,modifiedTime,size)`, { headers: auth });
-    if (!list.ok) throw new Error(list.status === 403 ? 'Google Drive refused access. Allow "see your Google Drive files" when asked.' : `Google Drive error ${list.status}.`);
-    const files = ((await list.json()) as { files?: { id: string; modifiedTime: string; size?: string }[] }).files ?? [];
-    if (!files.length) throw new Error(`No file named ${DRIVE_JSON_NAME} was found in your Google Drive.`);
-    const out: DriveBackup[] = [];
-    for (const f of files) {
-      if (Number(f.size ?? 0) > MAX_BYTES) continue;
-      const res = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`, { headers: auth });
-      if (!res.ok) continue;
-      try { out.push({ raw: JSON.parse(await res.text()), modifiedTime: f.modifiedTime, id: f.id }); } catch { /* not JSON: skip */ }
-    }
-    if (!out.length) throw new Error('None of the Drive files could be read.');
-    return out;
-  } finally {
-    if (o) { try { o.revoke(t); } catch { /* best effort */ } }
+  const t = token ?? await getToken(await preloadDriveRestore());
+  // The read-only token is NOT revoked: Google's revoke() withdraws every permission this app has, which
+  // also switched off Drive saving. The token lives in this function only and expires within the hour.
+  const auth = { Authorization: `Bearer ${t}` };
+  const q = encodeURIComponent(`name = '${DRIVE_JSON_NAME}' and trashed = false`);
+  const list = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=${MAX_FILES}&fields=files(id,modifiedTime,size)`, { headers: auth });
+  if (!list.ok) throw new Error(list.status === 403 ? 'Google Drive refused access. Allow "see your Google Drive files" when asked.' : `Google Drive error ${list.status}.`);
+  const files = ((await list.json()) as { files?: { id: string; modifiedTime: string; size?: string }[] }).files ?? [];
+  if (!files.length) throw new Error(`No file named ${DRIVE_JSON_NAME} was found in your Google Drive.`);
+  const out: DriveBackup[] = [];
+  for (const f of files) {
+    if (Number(f.size ?? 0) > MAX_BYTES) continue;
+    const res = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`, { headers: auth });
+    if (!res.ok) continue;
+    try { out.push({ raw: JSON.parse(await res.text()), modifiedTime: f.modifiedTime, id: f.id }); } catch { /* not JSON: skip */ }
   }
+  if (!out.length) throw new Error('None of the Drive files could be read.');
+  return out;
 }

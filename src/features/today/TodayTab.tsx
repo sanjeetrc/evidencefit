@@ -470,7 +470,7 @@ export default function TodayTab({ profile, aiCoach, updateProfile, showToast }:
           </div>
           <input type="text" placeholder="Optional notes (energy, joint feel…)" value={notes} onChange={(e) => setNotes(e.target.value)}
             className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white text-sm" />
-          <button type="button" onClick={saveCircuit} className="w-full flex items-center justify-center gap-2 min-h-[50px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-base font-bold">
+          <button type="button" data-drive-sync-tap onClick={saveCircuit} className="w-full flex items-center justify-center gap-2 min-h-[50px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-base font-bold">
             <CheckCircle2 className="w-5 h-5" /> {loggingToday ? 'Save Circuit' : `Save Circuit for ${dayLabel(logDate)}`}
           </button>
           <DriveSyncChip />

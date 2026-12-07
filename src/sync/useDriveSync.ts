@@ -2,15 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppState, DriveSyncSettings } from '../types';
 import { buildDriveDocText, buildDriveJson } from './driveContent';
 import {
-  DriveError, hasValidToken, isDriveConfigured, preloadGoogle, pullFromDrive, requestTokenFromGesture, revokeToken, syncToDrive,
+  DriveError, hasValidToken, isDriveConfigured, isGoogleReady, preloadGoogle, pullFromDrive, requestTokenFromGesture, revokeToken, syncToDrive,
 } from './googleDrive';
 import { addsAnything, mergeStates } from '../lib/merge';
 import { normalizeState } from '../lib/storage';
 
 // ===== Drive sync state machine (React side) =====
-// Saving never waits for Drive: saves bump a counter, and an effect syncs the committed state afterwards.
-// With no valid token (it lives in memory only, ~1 h), an automatic sync just marks pendingSync; the
-// "Not synced — tap to retry" chip then gets a real tap, which is what the Google popup needs on Android.
+// Saving never waits for Drive. ANY change to the log (circuit, walk, food, a delete) syncs a moment later.
+// The Google token lives in memory only (~1 h). Google's sign-in window may only open from a tap, so a tap on
+// a save button (marked data-drive-sync-tap) renews it when it has expired, and the sync runs once it arrives.
+// Only if that fails does the "Not synced — tap to retry" chip ask for a tap of its own.
+// Why: a browser set to clear site data on close (the owner's laptop Chrome) wiped every entry that had not
+// reached Drive yet, so the newest days kept disappearing.
 
 export type DriveStatus = 'idle' | 'syncing' | 'error';
 
@@ -39,6 +42,10 @@ const NOOP_SYNC: DriveSync = {
 export const DriveSyncContext = createContext<DriveSync>(NOOP_SYNC);
 export const useDrive = () => useContext(DriveSyncContext);
 
+/** True for a tap on (or inside) a button that saves to the log. */
+export const isSyncTap = (target: EventTarget | null): boolean =>
+  typeof Element !== 'undefined' && target instanceof Element && target.closest('[data-drive-sync-tap]') !== null;
+
 const activeProfile = (s: AppState) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0];
 
 export function useDriveSync(state: AppState | null, setState: Dispatch<SetStateAction<AppState | null>>): DriveSync {
@@ -55,6 +62,8 @@ export function useDriveSync(state: AppState | null, setState: Dispatch<SetState
   useEffect(() => { stateRef.current = state; }, [state]);
   const busyRef = useRef(false);
   const againRef = useRef(false);
+  /** A sign-in started from a save tap is on its way; the sync runs when it arrives. */
+  const awaitingTokenRef = useRef(false);
 
   const patchDrive = useCallback((patch: Partial<DriveSyncSettings>) => {
     setState((prev) => (prev ? { ...prev, driveSync: { enabled: false, ...prev.driveSync, ...patch } } : prev));
@@ -72,6 +81,7 @@ export function useDriveSync(state: AppState | null, setState: Dispatch<SetState
         if (!s || !(forceEnabled || s.driveSync?.enabled)) return;
         if (!hasValidToken()) {
           patchDrive({ pendingSync: true });
+          if (awaitingTokenRef.current) return; // the save tap's sign-in will sync when it arrives
           setStatus('error');
           setLastError('Sign-in needed — tap to sync.');
           return;
@@ -114,6 +124,34 @@ export function useDriveSync(state: AppState | null, setState: Dispatch<SetState
     if (autoTick === 0) return;
     void runSync();
   }, [autoTick, runSync]);
+
+  // Any change to the saved log syncs (debounced). Before, only a saved circuit did: food and walks never left
+  // the device on their own.
+  const profiles = state?.profiles;
+  const seenProfilesRef = useRef(profiles);
+  useEffect(() => {
+    if (profiles === seenProfilesRef.current) return;
+    seenProfilesRef.current = profiles;
+    if (!enabled || !profiles) return;
+    const t = setTimeout(() => setAutoTick((n) => n + 1), 600);
+    return () => clearTimeout(t);
+  }, [profiles, enabled]);
+
+  // A tap on a save button renews an expired Google sign-in. It must start inside the tap itself (Android
+  // blocks the window otherwise), so it listens to clicks before the button's own handler runs.
+  useEffect(() => {
+    if (!enabled) return;
+    let lastAsk = 0;
+    const onTap = (e: MouseEvent) => {
+      if (!isSyncTap(e.target) || hasValidToken() || !isGoogleReady() || Date.now() - lastAsk < 15_000) return;
+      lastAsk = Date.now();
+      awaitingTokenRef.current = true;
+      const done = () => { awaitingTokenRef.current = false; void runSync(); };
+      requestTokenFromGesture().then(done, done); // on failure the sync marks "Not synced — tap to retry"
+    };
+    document.addEventListener('click', onTap, true);
+    return () => document.removeEventListener('click', onTap, true);
+  }, [enabled, runSync]);
 
   // Keep Google's script warm while sync is on, so a retry tap can open the popup immediately.
   useEffect(() => {

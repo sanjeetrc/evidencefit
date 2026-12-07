@@ -102,7 +102,7 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
             <button type="button" onClick={() => setCount((c) => Math.max(1, c - 1))} aria-label="Decrease quantity" className="w-9 h-9 grid place-items-center rounded-lg bg-white border border-slate-300"><Minus className="w-4 h-4" /></button>
             <span className="font-bold text-base w-6 text-center">{count}</span>
             <button type="button" onClick={() => setCount((c) => Math.min(20, c + 1))} aria-label="Increase quantity" className="w-9 h-9 grid place-items-center rounded-lg bg-white border border-slate-300"><Plus className="w-4 h-4" /></button>
-            <button type="button" onClick={() => {
+            <button type="button" data-drive-sync-tap onClick={() => {
               const po = picked.portions[sizeIdx] ?? picked.portions[0];
               addProtein(`${picked.food}: ${count} ${po.size.toLowerCase()} ${count === 1 ? picked.noun : picked.nounPlural}`, Math.round(po.grams * count));
               setPickFood(null);
@@ -115,7 +115,7 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
       <div className="flex gap-2">
         <input placeholder="Other food…" value={customFood} onChange={(e) => setCustomFood(e.target.value)} className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm" />
         <input type="number" placeholder="g" value={customGrams} onChange={(e) => setCustomGrams(e.target.value)} className="w-20 min-h-[42px] px-2 rounded-xl border border-slate-300 text-sm" />
-        <button type="button" onClick={() => { addProtein(customFood, Number(customGrams)); setCustomFood(''); setCustomGrams(''); }} className="px-4 min-h-[42px] rounded-xl bg-slate-900 text-white text-sm font-semibold">Add</button>
+        <button type="button" data-drive-sync-tap onClick={() => { addProtein(customFood, Number(customGrams)); setCustomFood(''); setCustomGrams(''); }} className="px-4 min-h-[42px] rounded-xl bg-slate-900 text-white text-sm font-semibold">Add</button>
       </div>
       {lastRemoved && (
         <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-100 px-3 py-1.5 text-xs">

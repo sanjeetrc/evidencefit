@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Activity, CloudDownload } from 'lucide-react';
 import type { AppState } from '../types';
-import { mergeStates } from '../lib/merge';
+import { driveSyncAfterRestore, mergeStates } from '../lib/merge';
+import { isDriveConfigured } from '../sync/googleDrive';
 import { normalizeState } from '../lib/storage';
 import { fetchDriveBackups, isDriveRestoreConfigured, preloadDriveRestore } from '../sync/driveRestore';
 
@@ -26,7 +27,8 @@ export default function Welcome({ onStart, onRestored }: Props) {
       // Newest copy first, then every older one merged in: nothing from any copy is dropped.
       const [first, ...rest] = copies;
       const merged = rest.reduce((acc, c) => mergeStates(acc, c), first);
-      onRestored({ ...merged, driveSync: undefined });
+      // Drive saving goes on here too, so what is logged next reaches Drive (signed in on the next save tap).
+      onRestored({ ...merged, driveSync: driveSyncAfterRestore(undefined, isDriveConfigured()) });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read Google Drive.');
     } finally {

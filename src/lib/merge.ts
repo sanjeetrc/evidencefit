@@ -1,4 +1,4 @@
-import type { AppState, LoggedWorkout, Profile, ProteinItem } from '../types';
+import type { AppState, DriveSyncSettings, LoggedWorkout, Profile, ProteinItem } from '../types';
 
 // ===== Merging two copies of the data (Drive restore and Drive sync) =====
 //
@@ -128,3 +128,11 @@ export function mergeRawCopies(state: AppState, raws: unknown[], normalize: (raw
   const merged = copies.reduce((acc, c) => mergeStates(acc, c), state);
   return { copies, merged, add: countAdded(state, merged) };
 }
+
+/**
+ * Drive saving after "Bring back my log": stays on, or is switched on (waiting for the next save tap to sign in),
+ * so new entries on this device reach Drive. Before, a restore left it off and the next days were only ever on
+ * the device, where a browser that clears site data on close then lost them.
+ */
+export const driveSyncAfterRestore = (current: DriveSyncSettings | undefined, configured: boolean): DriveSyncSettings | undefined =>
+  !configured || current?.enabled ? current : { ...current, enabled: true, pendingSync: true };

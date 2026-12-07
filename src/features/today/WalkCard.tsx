@@ -86,7 +86,7 @@ export default function WalkCard({ profile, date, updateProfile, showToast }: Pr
           </label>
         )}
         {derived && <p className="text-sm text-emerald-800">{derived}</p>}
-        <button type="button" onClick={save} className="w-full min-h-[48px] rounded-xl bg-emerald-700 text-white font-bold">
+        <button type="button" data-drive-sync-tap onClick={save} className="w-full min-h-[48px] rounded-xl bg-emerald-700 text-white font-bold">
           Save {activity === 'Other' ? 'cardio' : treadmill ? 'treadmill walk' : activity.toLowerCase()}{date === formatDateISO() ? '' : ` for ${dayLabel(date)}`}
         </button>
         {todays.length > 0 && (
