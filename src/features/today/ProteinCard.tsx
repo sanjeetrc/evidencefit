@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Minus, Plus, Undo2, Utensils, X } from 'lucide-react';
 import { Card, CardHeader } from '../../components/ui';
-import { groupProteinByMeal, PROTEIN_FOODS, proteinGapText } from '../../domain/protein';
+import { BITE_GRAMS, groupProteinByMeal, portionItemName, portionLabel, PROTEIN_FOODS, proteinGapText } from '../../domain/protein';
 import { formatDateISO, shortDateLabel } from '../../lib/dates';
 import { uid } from '../../lib/ids';
 import type { Profile, ProteinItem, ShowToast, UpdateProfile } from '../../types';
@@ -89,11 +89,14 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
       {picked && (
         <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5">
           <p className="text-sm font-bold">{picked.food} <span className="font-normal text-slate-600">{picked.hint}</span></p>
+          {picked.portions.some((po) => po.bites) && (
+            <p className="text-base text-slate-700">Size of one piece, by bites. 1 bite ≈ {BITE_GRAMS} g cooked (a cube about 2 cm across). For a bigger piece, pick a size and raise Qty.</p>
+          )}
           <div className="flex flex-wrap gap-2">
             {picked.portions.map((po, k) => (
               <button key={po.size} type="button" onClick={() => setSizeIdx(k)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${sizeIdx === k ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white border-emerald-300'}`}>
-                {po.size} ({po.grams} g)
+                className={`px-3 min-h-[44px] rounded-lg text-sm font-bold border ${sizeIdx === k ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white border-emerald-300'}`}>
+                {portionLabel(po)} ({po.grams} g)
               </button>
             ))}
           </div>
@@ -104,9 +107,9 @@ export default function ProteinCard({ profile, updateProfile, showToast, date }:
             <button type="button" onClick={() => setCount((c) => Math.min(20, c + 1))} aria-label="Increase quantity" className="w-9 h-9 grid place-items-center rounded-lg bg-white border border-slate-300"><Plus className="w-4 h-4" /></button>
             <button type="button" data-drive-sync-tap onClick={() => {
               const po = picked.portions[sizeIdx] ?? picked.portions[0];
-              addProtein(`${picked.food}: ${count} ${po.size.toLowerCase()} ${count === 1 ? picked.noun : picked.nounPlural}`, Math.round(po.grams * count));
+              addProtein(portionItemName(picked, po, count), Math.round(po.grams * count));
               setPickFood(null);
-            }} className="ml-auto px-4 min-h-[40px] rounded-xl bg-emerald-700 text-white text-sm font-bold">
+            }} className="ml-auto px-4 min-h-[44px] whitespace-nowrap rounded-xl bg-emerald-700 text-white text-sm font-bold">
               Add ({Math.round((picked.portions[sizeIdx]?.grams ?? 0) * count)} g)
             </button>
           </div>
